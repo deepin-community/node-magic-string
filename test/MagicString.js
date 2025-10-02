@@ -434,6 +434,100 @@ describe('MagicString', () => {
 			assert.deepEqual(map.sources, ['foo.js']);
 			assert.deepEqual(map.x_google_ignoreList, [0]);
 		});
+
+		it('generates segments per word boundary with hires "boundary"', () => {
+			const s = new MagicString('function foo(){ console.log("bar") }');
+
+			// rename bar to hello
+			s.overwrite(29, 32, 'hello');
+
+			const map = s.generateMap({
+				file: 'output.js',
+				source: 'input.js',
+				includeContent: true,
+				hires: 'boundary'
+			});
+
+			assert.equal(map.mappings, 'AAAA,QAAQ,CAAC,GAAG,CAAC,CAAC,CAAC,CAAC,OAAO,CAAC,GAAG,CAAC,CAAC,KAAG,CAAC,CAAC,CAAC');
+
+			const smc = new SourceMapConsumer(map);
+			let loc;
+
+			loc = smc.originalPositionFor({ line: 1, column: 3 });
+			assert.equal(loc.line, 1);
+			assert.equal(loc.column, 0);
+
+			loc = smc.originalPositionFor({ line: 1, column: 11 });
+			assert.equal(loc.line, 1);
+			assert.equal(loc.column, 9);
+
+			loc = smc.originalPositionFor({ line: 1, column: 29 });
+			assert.equal(loc.line, 1);
+			assert.equal(loc.column, 29);
+
+			loc = smc.originalPositionFor({ line: 1, column: 35 });
+			assert.equal(loc.line, 1);
+			assert.equal(loc.column, 33);
+		});
+
+		it('generates a correct source map with update using a content containing a new line', () => {
+			const s = new MagicString('foobar');
+			s.update(3, 4, '\nbb');
+			assert.equal(s.toString(), 'foo\nbbar');
+
+			const map = s.generateMap({ hires: true });
+
+			const smc = new SourceMapConsumer(map);
+			const loc = smc.originalPositionFor({ line: 1, column: 3 });
+			assert.equal(loc.line, 1);
+			assert.equal(loc.column, 3);
+			const loc2 = smc.originalPositionFor({ line: 2, column: 0 });
+			assert.equal(loc2.line, 1);
+			assert.equal(loc2.column, 3);
+			const loc3 = smc.originalPositionFor({ line: 2, column: 1 });
+			assert.equal(loc3.line, 1);
+			assert.equal(loc3.column, 3);
+			const loc4 = smc.originalPositionFor({ line: 2, column: 2 });
+			assert.equal(loc4.line, 1);
+			assert.equal(loc4.column, 4);
+		});
+
+		it('generates a correct source map with update using content ending with a new line', () => {
+			const s = new MagicString('foobar');
+			s.update(2, 3, 'od\n');
+			s.update(4, 5, 'a\nnd\n');
+			assert.equal(s.toString(), 'food\nba\nnd\nr');
+
+			const map = s.generateMap({ hires: true });
+			const smc = new SourceMapConsumer(map);
+
+			// od\n
+			const loc = smc.originalPositionFor({ line: 1, column: 3 });
+			assert.equal(loc.line, 1);
+			assert.equal(loc.column, 2);
+			const loc2 = smc.originalPositionFor({ line: 1, column: 4 });
+			assert.equal(loc2.line, 1);
+			assert.equal(loc2.column, 2);
+			const loc3 = smc.originalPositionFor({ line: 2, column: 0 });
+			assert.equal(loc3.line, 1);
+			assert.equal(loc3.column, 3);
+			const loc4 = smc.originalPositionFor({ line: 2, column: 1 });
+			assert.equal(loc4.line, 1);
+			assert.equal(loc4.column, 4);
+			// a\nnd\n
+			const loc5 = smc.originalPositionFor({ line: 2, column: 2 });
+			assert.equal(loc5.line, 1);
+			assert.equal(loc5.column, 4);
+			const loc6 = smc.originalPositionFor({ line: 2, column: 3 });
+			assert.equal(loc6.line, 1);
+			assert.equal(loc6.column, 4);
+			const loc7 = smc.originalPositionFor({ line: 3, column: 0 });
+			assert.equal(loc7.line, 1);
+			assert.equal(loc7.column, 4);
+			const loc8 = smc.originalPositionFor({ line: 4, column: 0 });
+			assert.equal(loc8.line, 1);
+			assert.equal(loc8.column, 5);
+		});
 	});
 
 	describe('getIndentString', () => {
@@ -1142,6 +1236,131 @@ describe('MagicString', () => {
 		});
 	});
 
+	describe('reset', () => {
+		it('should reset moved characters from the original string', () => {
+			const s = new MagicString('abcdefghijkl');
+
+			s.remove(1, 5);
+			s.reset(2, 4);
+			assert.equal(s.toString(), 'acdfghijkl');
+
+			s.reset(4, 5);
+			assert.equal(s.toString(), 'acdefghijkl');
+		});
+
+		it('should reset from the start', () => {
+			const s = new MagicString('abcdefghijkl');
+
+			s.remove(0, 6);
+			s.reset(0, 3);
+			assert.equal(s.toString(), 'abcghijkl');
+		});
+
+		it('should reset from the end', () => {
+			const s = new MagicString('abcdefghijkl');
+
+			s.remove(6, 12);
+			s.reset(10, 12);
+			assert.equal(s.toString(), 'abcdefkl');
+		});
+
+		it('should treat zero-length resets as a no-op', () => {
+			const s = new MagicString('abcdefghijkl');
+
+			s.remove(3, 5);
+			s.reset(0, 0).reset(6, 6).reset(9, -3);
+			assert.equal(s.toString(), 'abcfghijkl');
+		});
+
+		it('should treat not modified resets as a no-op', () => {
+			const s = new MagicString('abcdefghijkl');
+
+			s.reset(3, 5);
+			assert.equal(s.toString(), 'abcdefghijkl');
+		});
+
+		it('should reset overlapping ranges', () => {
+			const s1 = new MagicString('abcdefghijkl');
+
+			s1.remove(0, 10);
+			s1.reset(1, 7).reset(5, 9);
+			assert.equal(s1.toString(), 'bcdefghikl');
+
+			const s2 = new MagicString('abcdefghijkl');
+
+			s2.remove(0, 10);
+			s2.reset(3, 7).reset(4, 6);
+			assert.equal(s2.toString(), 'defgkl');
+		});
+
+		it('should reset overlapping ranges, redux', () => {
+			const s = new MagicString('abccde');
+
+			s.remove(0, 6);
+			s.reset(2, 3); // c
+			s.reset(1, 3); // bc
+			assert.equal(s.toString(), 'bc');
+		});
+
+		it('should reset modified ranges', () => {
+			const s = new MagicString('abcdefghi');
+
+			s.overwrite(3, 6, 'DEF');
+			s.remove(1, 8); // bcDEFgh
+			s.reset(2, 7); // cDEFg
+			assert.equal(s.slice(1, 8), 'cdefg');
+			assert.equal(s.toString(), 'acdefgi');
+		});
+
+		it('should reset modified ranges, redux', () => {
+			const s = new MagicString('abcdefghi');
+
+			s.remove(1, 8);
+			s.appendLeft(2, 'W');
+			s.appendRight(2, 'X');
+			s.prependLeft(3, 'Y');
+			s.prependRight(5, 'Z');
+			s.reset(2, 7);
+			assert.equal(s.toString(), 'aWcdefgi');
+		});
+
+		it('should not reset content inserted after the end of range', () => {
+			const s = new MagicString('ab.c;');
+
+			s.prependRight(0, '(');
+			s.prependRight(4, ')');
+			s.remove(1, 4);
+			s.reset(2, 4);
+			assert.equal(s.toString(), '(a.c);');
+		});
+
+		it('should provide a useful error when illegal removals are attempted', () => {
+			const s = new MagicString('abcdefghijkl');
+
+			s.remove(4, 8);
+
+			s.overwrite(5, 7, 'XX');
+
+			assert.throws(() => s.reset(4, 6), /Cannot split a chunk that has already been edited/);
+		});
+
+		it('should return this', () => {
+			const s = new MagicString('abcdefghijkl');
+			s.remove(2, 5);
+			assert.strictEqual(s.reset(3, 4), s);
+		});
+
+		it('removes across moved content', () => {
+			const s = new MagicString('abcdefghijkl');
+
+			s.remove(5, 8);
+			s.move(6, 9, 3);
+			s.reset(7, 8);
+
+			assert.equal(s.toString(), 'abchidejkl');
+		});
+	});
+
 	describe('slice', () => {
 		it('should return the generated content between the specified original characters', () => {
 			const s = new MagicString('abcdefghijkl');
@@ -1303,6 +1522,27 @@ describe('MagicString', () => {
 			assert.equal(s.toString(), 'defghi');
 		});
 
+		it('should trim replaced content with end space', () => {
+			const s = new MagicString('  test  ');
+			s.overwrite(2, 6, 'abcd  ');
+			s.trimEnd();
+			assert.equal(s.toString(), '  abcd');
+		});
+
+		it('should trim replaced content with start space', () => {
+			const s = new MagicString('  test  ');
+			s.overwrite(0, 6, '  abcd');
+			s.trimStart();
+			assert.equal(s.toString(), 'abcd  ');
+		});
+
+		it('should trim replaced content with start space', () => {
+			const s = new MagicString('  test  ');
+			s.overwrite(0, 8, '  abcd  ');
+			s.trim();
+			assert.equal(s.toString(), 'abcd');
+		});
+
 		it('should trim original content before replaced content', () => {
 			const s = new MagicString('abc   def');
 
@@ -1434,7 +1674,7 @@ describe('MagicString', () => {
 			const s = new MagicString(' abcde   fghijkl ');
 
 			assert.ok(!s.hasChanged());
-		
+
 			assert.ok(s.clone().prepend('  ').hasChanged());
 			assert.ok(s.clone().overwrite(1, 2, 'b').hasChanged());
 			assert.ok(s.clone().remove(1, 6).hasChanged());
@@ -1448,7 +1688,7 @@ describe('MagicString', () => {
 			assert.ok(clone.hasChanged());
 		});
 	});
-  
+
 	describe('replace', () => {
 		it('works with string replace', () => {
 			const code = '1 2 1 2';
@@ -1518,8 +1758,27 @@ describe('MagicString', () => {
 				new MagicString(code).replace(regex, replacer).toString()
 			);
 		});
+
+		it('should ignore non-changed replacements', () => {
+			const code = 'a12bc345#$*%';
+			const matched = [];
+
+			const s = new MagicString(code);
+
+			assert.strictEqual(s.firstChunk, s.lastChunk);
+
+			s.replace(/(\d)/g, (match, $1) => {
+				matched.push($1);
+				return match;
+			});
+
+			assert.strictEqual(s.toString(), code);
+			assert.deepStrictEqual(matched, ['1', '2', '3', '4', '5']);
+
+			assert.strictEqual(s.firstChunk, s.lastChunk);
+		});
 	});
-  
+
 	describe('replaceAll', () => {
 		it('works with string replace', () => {
 			assert.strictEqual(
