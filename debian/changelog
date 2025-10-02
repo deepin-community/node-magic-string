@@ -1,3 +1,20 @@
+node-magic-string (0.30.10-1) unstable; urgency=medium
+
+  * Team upload
+  * Declare compliance with policy 4.7.0
+  * New upstream version 0.30.10
+
+ -- Yadd <yadd@debian.org>  Mon, 22 Apr 2024 07:09:30 +0400
+
+node-magic-string (0.30.5-1) unstable; urgency=medium
+
+  * Team upload
+  * New upstream version 0.30.5
+  * Drop no_mocha_opts.patch, now included in upstream
+  * Drop rollup patch and update build links
+
+ -- Yadd <yadd@debian.org>  Thu, 02 Nov 2023 09:07:20 +0400
+
 node-magic-string (0.30.1-1) unstable; urgency=medium
 
   * Team upload
